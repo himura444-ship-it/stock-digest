@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ecece8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#262624" media="(prefers-color-scheme: dark)">
+<meta name="description" content="보유 종목의 실시간 시세와 등락률을 보는 개인용 앱">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>내 투자 종목</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 내 돈을 보는 도구, 조용하고 정확하게
+   IDEA 증권사 잔고 화면을 종이 장부처럼 정리한 한 장, 폰 앱의 탭 3개
+   PICTURE 종목별 비중 막대(평가금액 크기 그대로) + 큰 총 평가금액
+   COLOUR 흰 바탕, 검정 글씨, 콘크리트 회색 면, 안전 노랑 하나 / 상승 빨강, 하락 파랑(한국식)
+   TYPE Hanken Grotesk 숫자 + Noto Sans KR 글자
+   LAYOUT 위: 총액·비중 막대, 가운데: 종목 목록, 아래: 탭(종목·추가·설정). PC에서는 표 모양 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#f2f2ee);--sub:light-dark(#5c5c58,#a9a9a2);
+--plane:light-dark(#ecece8,#262624);--line:light-dark(#d8d8d4,#3a3a37);--accent:#ffe600;
+--up:light-dark(#d6262b,#ff5a5f);--down:light-dark(#1f5fd1,#5b9bff);
+--seg1:light-dark(#111111,#f2f2ee);--seg2:light-dark(#6e6e69,#9a9a93);--seg3:light-dark(#b4b4ae,#5f5f5a);--tabh:60px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR","Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%;padding-bottom:calc(var(--tabh) + env(safe-area-inset-bottom,0px) + 12px)}
+.num{font-family:"Hanken Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gut{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+.narrow{max-width:720px;margin:0 auto}
+.top{background:var(--plane);padding-top:calc(env(safe-area-inset-top,0px) + 18px);padding-bottom:18px}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px}
+h1{font:700 22px/1.1 "Noto Sans KR",sans-serif;letter-spacing:-.02em;margin:0}
+h2{font:700 26px/1.15 "Noto Sans KR",sans-serif;letter-spacing:-.02em;margin:0 0 16px}
+h3{font-size:17px;margin:0 0 8px}
+.status{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font:13px "Noto Sans KR",sans-serif;color:var(--sub);background:none;border:0;padding:6px 0;cursor:pointer}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line);margin-right:5px;vertical-align:1px}
+.dot.on{background:#1aa15a}.dot.err{background:var(--up)}
+.total{margin:14px 0 12px}
+.total small,.kpi small{display:block;font-size:13px;color:var(--sub)}
+.total b{display:block;font:700 clamp(34px,9vw,56px)/1.08 "Hanken Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 24px;margin-bottom:16px}
+.kpi{flex:1 1 6.8em}
+.kpi b{display:block;font:700 clamp(17px,4.6vw,26px)/1.2 "Hanken Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi i{font-style:normal;font-size:13px}
+.up{color:var(--up)}.down{color:var(--down)}
+.alloc{display:flex;height:40px;background:var(--bg);border:1px solid var(--line)}
+.alloc span{height:100%;border-right:2px solid var(--plane);transition:width .4s}
+.alloc span:last-child{border-right:0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:13px;color:var(--sub)}
+.legend em{display:inline-block;width:10px;height:10px;margin-right:5px;font-style:normal}
+.install{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;border:1px solid var(--ink);padding:12px 14px;margin:16px 0 4px}
+.install img{width:40px;height:40px;border-radius:10px}
+.install p{flex:1 1 12em;margin:0;font-size:14px}
+.list{border-top:2px solid var(--ink);margin-top:16px}
+.row{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(4,minmax(0,1fr));gap:8px;align-items:center;padding:12px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover{background:var(--plane)}
+.row.hd{cursor:default;font-size:13px;color:var(--sub);padding-block:8px}
+.row.hd:hover{background:none}
+.row>*:not(:first-child){text-align:right}
+.nm b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm small{color:var(--sub);font-size:13px}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border:1px solid var(--line);margin-right:6px}
+.ml{display:none;color:var(--sub);font-size:13px;margin-right:4px;font-family:"Noto Sans KR",sans-serif}
+.wait{color:var(--sub);font-size:13px}
+.fu{animation:fu .7s}.fd{animation:fd .7s}
+@keyframes fu{from{box-shadow:inset 0 0 0 2px var(--up)}to{box-shadow:inset 0 0 0 2px transparent}}
+@keyframes fd{from{box-shadow:inset 0 0 0 2px var(--down)}to{box-shadow:inset 0 0 0 2px transparent}}
+@media(prefers-reduced-motion:reduce){.fu,.fd{animation:none}.alloc span{transition:none}}
+.empty{padding:28px 6px;color:var(--sub)}
+.note{font-size:13px;color:var(--sub);margin:12px 0 0}
+.note a{color:inherit}
+#v-form>.gut,#v-set>.gut{padding-top:calc(env(safe-area-inset-top,0px) + 22px)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px}
+label{display:grid;gap:4px;font-size:13px;color:var(--sub)}
+.full{grid-column:1/-1}
+input,select{font:16px "Noto Sans KR",sans-serif;padding:11px 10px;border:1px solid var(--sub);background:var(--bg);color:var(--ink);border-radius:0;width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
+button,.btn{font:500 15px "Noto Sans KR",sans-serif;min-height:46px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.pri{background:var(--accent);color:#111;border-color:#111}
+button.del{border-color:var(--up);color:var(--up)}
+button:focus-visible,input:focus-visible,select:focus-visible,.row:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.sec{border-top:1px solid var(--line);margin-top:26px;padding-top:20px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.tabs button{border:0;background:none;min-height:var(--tabh);flex-direction:column;gap:2px;font-size:13px;color:var(--sub);font-weight:500}
+.tabs button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs button.on{color:var(--ink);font-weight:700;box-shadow:inset 0 3px 0 var(--accent)}
+@media(max-width:640px){
+ .row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n p" "n c" "v r";row-gap:2px;padding-inline:2px}
+ .row.hd{display:none}
+ .row .c-n{grid-area:n}.row .c-p{grid-area:p;font-size:17px;font-weight:500}.row .c-c{grid-area:c}.row .c-v{grid-area:v;text-align:left;font-size:14px}.row .c-r{grid-area:r;font-size:14px}
+ .ml{display:inline}
+}
+</style>
+</head>
+<body>
+
+<section class="view" id="v-list">
+ <header class="top gut">
+  <div class="wrap">
+   <div class="head">
+    <h1>내 투자 종목</h1>
+    <button class="status" id="status" type="button" title="눌러서 다시 연결">
+     <span><i class="dot" id="st-coin"></i>코인</span>
+     <span><i class="dot" id="st-us"></i>미국</span>
+     <span><i class="dot" id="st-kr"></i>한국</span>
+     <span class="num" id="st-time">연결 중</span>
+    </button>
+   </div>
+   <div class="total"><small>총 평가금액</small><b id="k-val">-</b></div>
+   <div class="kpis">
+    <div class="kpi"><small>총 손익</small><b id="k-pl">-</b><i id="k-plr"></i></div>
+    <div class="kpi"><small>오늘 변동</small><b id="k-day">-</b><i id="k-dayr"></i></div>
+    <div class="kpi"><small>원/달러</small><b id="k-fx">-</b><i id="k-fxsrc"></i></div>
+   </div>
+   <div class="alloc" id="alloc" aria-label="종목별 비중"></div>
+   <div class="legend" id="legend"></div>
+  </div>
+ </header>
+ <div class="gut">
+  <div class="wrap">
+   <div class="install" id="install-card" hidden>
+    <img src="icon-192.png" alt="">
+    <p>폰 화면에 앱으로 설치하면 주소창 없이 바로 열려요.</p>
+    <button class="pri" type="button" data-install>앱 설치</button>
+    <button type="button" id="install-close">닫기</button>
+   </div>
+   <div class="list" id="list"></div>
+   <p class="note">빨강은 오름, 파랑은 내림. 수량을 0으로 넣으면 관심 종목처럼 등락률만 봐요. 종목을 누르면 고칠 수 있어요. 위의 점을 누르면 다시 연결해요.</p>
+  </div>
+ </div>
+</section>
+
+<section class="view" id="v-form" hidden>
+ <div class="gut"><div class="narrow">
+  <h2 id="f-title">종목 추가</h2>
+  <form id="f">
+   <label>종류<select id="f-type"><option value="kr">한국 주식·ETF</option><option value="us">미국 주식·ETF</option><option value="crypto">코인</option></select></label>
+   <label>종목코드<input id="f-sym" required autocomplete="off" autocapitalize="characters"></label>
+   <label class="full">이름 (선택)<input id="f-name" autocomplete="off"></label>
+   <label>수량<input id="f-qty" type="number" step="any" min="0" value="0" inputmode="decimal"></label>
+   <label><span id="f-avg-l">평균 단가 (원)</span><input id="f-avg" type="number" step="any" min="0" value="0" inputmode="decimal"></label>
+   <label class="full">현재가 직접 입력 (시세 연결이 안 될 때만)<input id="f-man" type="number" step="any" min="0" placeholder="비우면 자동" inputmode="decimal"></label>
+   <div class="btns">
+    <button class="pri" type="submit" id="f-save">추가</button>
+    <button type="button" id="f-cancel">취소</button>
+    <button type="button" class="del" id="f-del" hidden>삭제</button>
+   </div>
+  </form>
+  <p class="note">예: 한국 005930(삼성전자), 000660(SK하이닉스) · 미국 NVDA, CRCL, ANET, QQQ, SPY · 코인 BTC, ETH</p>
+ </div></div>
+</section>
+
+<section class="view" id="v-set" hidden>
+ <div class="gut"><div class="narrow">
+  <h2>설정</h2>
+  <form id="s">
+   <label class="full">Finnhub 키 (미국 주식 시세용, 이 기기에만 저장)<input id="s-key" type="password" autocomplete="off" placeholder="finnhub.io에서 무료 가입 후 붙여넣기"></label>
+   <label>환율 직접 입력 (원)<input id="s-fx" type="number" step="any" min="0" placeholder="비우면 자동" inputmode="decimal"></label>
+   <div class="btns"><button class="pri" type="submit" id="s-save">저장</button></div>
+  </form>
+  <p class="note">키 받는 곳: <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io/register</a> · 자동 환율은 업비트 테더(USDT) 가격이라 실제 환율과 조금 달라요.</p>
+
+  <div class="sec" id="install-sec">
+   <h3>폰에 앱으로 설치</h3>
+   <div class="btns"><button class="pri" type="button" data-install hidden>앱 설치</button></div>
+   <p class="note" id="install-help">크롬 오른쪽 위 메뉴(⋮)에서 "앱 설치" 또는 "홈 화면에 추가"를 누르세요.</p>
+   <p class="note" id="install-done" hidden>지금 앱으로 실행 중이에요.</p>
+  </div>
+
+  <div class="sec">
+   <h3>종목 목록</h3>
+   <div class="btns">
+    <button type="button" id="b-preset">관심 종목 예시 넣기</button>
+    <button type="button" id="b-export">백업 보내기</button>
+    <label class="btn" style="color:var(--ink);font-size:15px">백업 불러오기<input type="file" id="b-import" accept=".txt,.json,text/plain,application/json" hidden></label>
+   </div>
+   <p class="note" id="io-msg">보유 종목과 키는 서버에 올라가지 않고 이 기기에만 저장돼요. 폰과 PC는 따로라서, "백업 보내기"로 카카오톡이나 메일에 보낸 뒤 다른 기기에서 "백업 불러오기" 하세요.</p>
+  </div>
+ </div></div>
+</section>
+
+<nav class="tabs" aria-label="메뉴">
+ <button type="button" data-v="list" class="on"><svg viewBox="0 0 24 24"><path d="M4 19V11M10 19V7M16 19v-5M21 21H3"/></svg>종목</button>
+ <button type="button" data-v="form"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>추가</button>
+ <button type="button" data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>설정</button>
+</nav>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS='my-portfolio-v1';
+let st={holdings:[],key:'',fx:'',hideInstall:false};
+try{const s=JSON.parse(localStorage.getItem(LS));if(s&&Array.isArray(s.holdings))st=Object.assign(st,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}};
+const quotes={},usPrev={};let autoFx=null,editId=null,lastT=0;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const qk=h=>h.type+':'+h.sym;
+const cur=h=>h.type==='us'?'USD':'KRW';
+const fx=()=>Number(st.fx)>0?Number(st.fx):(autoFx||1400);
+const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
+const sWon=n=>(n>0?'+':n<0?'-':'')+Math.abs(Math.round(n)).toLocaleString('ko-KR')+'원';
+const fmtP=(n,c)=>c==='USD'?'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):(n<100?n.toLocaleString('ko-KR',{maximumFractionDigits:2}):Math.round(n).toLocaleString('ko-KR'))+'원';
+const pct=n=>(n>0?'+':'')+n.toFixed(2)+'%';
+const cls=n=>n>0?'up':n<0?'down':'';
+const setSt=(id,s)=>{$(id).className='dot'+(s?' '+s:'')};
+const unit=h=>h.type==='crypto'?'개':'주';
+const hasCoin=()=>st.holdings.some(h=>h.type==='crypto');
+
+function setQuote(k,price,chg){
+ if(!(price>0))return;
+ const old=quotes[k];
+ const c=chg==null||!isFinite(chg)?(old?old.chg:null):Number(chg);
+ quotes[k]={price,chg:c};lastT=Date.now();schedule();
+}
+let pend=0;const schedule=()=>{if(!pend)pend=setTimeout(()=>{pend=0;render()},400)};
+
+function calc(h){
+ const q=quotes[qk(h)],man=Number(h.man)>0;
+ const price=man?Number(h.man):q?q.price:null;
+ const chg=man?null:q?q.chg:null;
+ const rate=h.type==='us'?fx():1;
+ const val=price!=null?price*h.qty*rate:0;
+ const day=chg!=null?val-val/(1+chg/100):0;
+ return{price,chg,val,cost:h.avg*h.qty*rate,day,ret:h.avg>0&&price!=null?(price/h.avg-1)*100:null};
+}
+
+let rowsKey='';
+function buildList(){
+ const k=JSON.stringify(st.holdings.map(h=>[h.id,h.type,h.sym,h.name,h.qty]));
+ if(k===rowsKey)return;rowsKey=k;
+ if(!st.holdings.length){$('list').innerHTML='<div class="empty">아직 종목이 없어요. 아래 "추가" 탭에서 넣거나, "설정" 탭의 "관심 종목 예시 넣기"를 누르세요.</div>';return}
+ $('list').innerHTML='<div class="row hd"><span>종목</span><span>현재가</span><span>오늘</span><span>평가금액</span><span>수익률</span></div>'+st.holdings.map(h=>{
+  const tg={kr:'한국',us:'미국',crypto:'코인'}[h.type];
+  return `<div class="row" data-id="${esc(h.id)}" tabindex="0" role="button">
+  <div class="nm c-n"><b>${esc(h.name||h.sym)}</b><small><span class="tag">${tg}</span>${esc(h.sym)}${h.qty>0?'  '+esc(h.qty)+unit(h):''}</small></div>
+  <span class="num c-p" data-f="p"></span><span class="num c-c" data-f="c"></span>
+  <span class="num c-v"><span class="ml">평가</span><span data-f="v"></span></span>
+  <span class="num c-r"><span class="ml">수익</span><span data-f="r"></span></span></div>`}).join('');
+}
+
+function render(){
+ buildList();
+ const rows=st.holdings.map(h=>({h,...calc(h)}));
+ let V=0,C=0,D=0;rows.forEach(r=>{V+=r.val;if(r.price!=null)C+=r.cost;D+=r.day});
+ $('k-val').textContent=won(V);
+ const pl=V-C;
+ $('k-pl').textContent=sWon(pl);$('k-pl').className=cls(pl);
+ $('k-plr').textContent=C>0?pct(pl/C*100):'';$('k-plr').className=cls(pl);
+ $('k-day').textContent=sWon(D);$('k-day').className=cls(D);
+ $('k-dayr').textContent=V-D>0?pct(D/(V-D)*100):'';$('k-dayr').className=cls(D);
+ $('k-fx').textContent=fx().toLocaleString('ko-KR',{maximumFractionDigits:1});
+ $('k-fxsrc').textContent=Number(st.fx)>0?'직접 입력':autoFx?'자동 (USDT)':'기본값';
+ $('st-time').textContent=lastT?new Date(lastT).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'연결 중';
+ const seg=['var(--accent)','var(--seg1)','var(--seg2)','var(--seg3)'];
+ const al=rows.filter(r=>r.val>0).sort((a,b)=>b.val-a.val);
+ $('alloc').innerHTML=al.map((r,i)=>`<span title="${esc(r.h.name||r.h.sym)}" style="width:${(r.val/V*100).toFixed(2)}%;background:${seg[Math.min(i,3)]}"></span>`).join('');
+ $('legend').innerHTML=al.length?al.map((r,i)=>`<span><em style="background:${seg[Math.min(i,3)]}"></em>${esc(r.h.name||r.h.sym)} <b class="num">${(r.val/V*100).toFixed(1)}%</b></span>`).join(''):'<span>수량을 넣으면 종목별 비중이 여기에 나와요.</span>';
+ rows.forEach(r=>{
+  const el=$('list').querySelector('.row[data-id="'+CSS.escape(r.h.id)+'"]');if(!el)return;
+  const f=n=>el.querySelector('[data-f='+n+']');
+  const p=f('p'),txt=r.price!=null?fmtP(r.price,cur(r.h)):'기다리는 중';
+  if(p.textContent!==txt){
+   const prev=Number(p.dataset.v);
+   if(prev>0&&r.price!=null&&r.price!==prev&&!reduce){p.classList.remove('fu','fd');void p.offsetWidth;p.classList.add(r.price>prev?'fu':'fd')}
+   p.textContent=txt;p.dataset.v=r.price==null?'':r.price;p.classList.toggle('wait',r.price==null);
+  }
+  f('c').textContent=r.chg!=null?pct(r.chg):'-';f('c').className='num c-c '+cls(r.chg);
+  f('v').textContent=r.h.qty>0&&r.price!=null?won(r.val):'-';
+  const showR=r.ret!=null&&r.h.qty>0;f('r').textContent=showR?pct(r.ret):'-';f('r').className=showR?cls(r.ret):'';
+ });
+}
+
+/* 코인: 업비트 웹소켓 (진짜 실시간). 환율용 테더(USDT)도 같이 받음 */
+let ws=null,wsKey='',wsTimer=0;
+function coinConnect(force){
+ const codes=[...new Set(st.holdings.filter(h=>h.type==='crypto').map(h=>'KRW-'+h.sym))];
+ if(!codes.includes('KRW-USDT'))codes.push('KRW-USDT');
+ const k=codes.join(',');
+ if(!force&&ws&&wsKey===k&&ws.readyState<2)return;
+ wsKey=k;if(ws){ws.onclose=null;ws.close()}
+ try{ws=new WebSocket('wss://api.upbit.com/websocket/v1')}catch(e){setSt('st-coin','err');return}
+ ws.binaryType='arraybuffer';
+ ws.onopen=()=>ws.send(JSON.stringify([{ticket:'app'+Date.now()},{type:'ticker',codes}]));
+ ws.onmessage=e=>{try{
+  const d=JSON.parse(typeof e.data==='string'?e.data:new TextDecoder().decode(e.data));
+  if(!d.code)return;
+  if(d.code==='KRW-USDT'){autoFx=d.trade_price;schedule()}else setQuote('crypto:'+d.code.slice(4),d.trade_price,d.signed_change_rate*100);
+  if(hasCoin())setSt('st-coin','on');
+ }catch(x){}};
+ ws.onerror=()=>{if(hasCoin())setSt('st-coin','err')};
+ ws.onclose=()=>{if(hasCoin())setSt('st-coin','err');clearTimeout(wsTimer);wsTimer=setTimeout(()=>coinConnect(),5000)};
+}
+
+/* 미국: Finnhub. 웹소켓으로 체결가를 실시간, 2초마다 한 종목씩 전일 종가와 등락률 확인 (무료 1분 60번 안) */
+let usWs=null,usKey='',usTimer=0,usDelay=5000,usIdx=0;
+const usList=()=>st.holdings.filter(h=>h.type==='us');
+function usConnect(force){
+ const syms=[...new Set(usList().map(h=>h.sym))];
+ const k=st.key+'|'+syms.join(',');
+ if(!force&&usWs&&usKey===k&&usWs.readyState<2)return;
+ usKey=k;if(usWs){usWs.onclose=null;usWs.close();usWs=null}
+ if(!st.key||!syms.length)return;
+ try{usWs=new WebSocket('wss://ws.finnhub.io?token='+encodeURIComponent(st.key))}catch(e){return}
+ usWs.onopen=()=>syms.forEach(s=>usWs.send(JSON.stringify({type:'subscribe',symbol:s})));
+ usWs.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type!=='trade'||!Array.isArray(d.data))return;
+  const last={};d.data.forEach(t=>{last[t.s]=t.p});
+  Object.keys(last).forEach(s=>{const p=last[s],pc=usPrev[s];setQuote('us:'+s,p,pc>0?(p/pc-1)*100:null)});
+  usDelay=5000;setSt('st-us','on')}catch(x){}};
+ usWs.onclose=()=>{clearTimeout(usTimer);usTimer=setTimeout(()=>usConnect(),usDelay);usDelay=Math.min(usDelay*2,60000)};
+}
+async function usQuote(h){
+ const r=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(h.sym)+'&token='+encodeURIComponent(st.key));
+ if(!r.ok)throw new Error(r.status);
+ const j=await r.json();
+ if(j.pc>0)usPrev[h.sym]=j.pc;
+ if(j.c>0){const q=quotes[qk(h)];if(!q||!(usWs&&usWs.readyState===1))setQuote(qk(h),j.c,j.dp);else setQuote(qk(h),q.price,j.pc>0?(q.price/j.pc-1)*100:j.dp)}
+ return j.c>0;
+}
+async function usTick(){
+ const list=usList();
+ if(!list.length){setSt('st-us','');return}
+ if(!st.key){setSt('st-us','err');return}
+ try{if(await usQuote(list[usIdx++%list.length]))setSt('st-us','on')}catch(e){setSt('st-us','err')}
+}
+
+/* 한국: 네이버 시세 10초마다. 막히면 빨간 점, 그때는 "현재가 직접 입력" */
+async function krOne(h){
+ for(const u of['https://polling.finance.naver.com/api/realtime/domestic/stock/'+h.sym,'https://m.stock.naver.com/api/stock/'+h.sym+'/basic']){
+  try{const r=await fetch(u);if(!r.ok)continue;const j=await r.json();
+   const d=(j.datas&&j.datas[0])||j;const p=Number(String(d.closePrice||'').replace(/,/g,''));
+   if(p>0){setQuote(qk(h),p,Number(d.fluctuationsRatio));return true}}catch(e){}
+ }
+ return false;
+}
+async function krTick(){
+ const list=st.holdings.filter(h=>h.type==='kr'&&!(Number(h.man)>0));
+ if(!list.length){setSt('st-kr','');return}
+ const ok=await Promise.all(list.map(krOne));
+ setSt('st-kr',ok.some(Boolean)?'on':'err');
+}
+
+setInterval(()=>{if(!document.hidden)usTick()},2000);
+setInterval(()=>{if(!document.hidden)krTick()},10000);
+function refresh(force){
+ coinConnect(force);usConnect(force);krTick();
+ if(st.key)usList().forEach((h,i)=>setTimeout(()=>usQuote(h).then(ok=>ok&&setSt('st-us','on')).catch(()=>setSt('st-us','err')),i*300));
+ if(!hasCoin())setSt('st-coin','');
+ render();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+$('status').onclick=()=>{$('st-time').textContent='다시 연결 중';refresh(true)};
+
+/* 화면 전환: 아래 탭, 폰의 뒤로 가기 버튼이면 목록으로 */
+const tabs=[...document.querySelectorAll('.tabs button')];
+function show(v){
+ ['list','form','set'].forEach(n=>{$('v-'+n).hidden=n!==v});
+ tabs.forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+ window.scrollTo(0,0);
+}
+function go(v){
+ const inSub=history.state&&history.state.v&&history.state.v!=='list';
+ if(v==='list'){if(inSub)history.back();else show('list');return}
+ if(inSub)history.replaceState({v},'','#'+v);else history.pushState({v},'','#'+v);
+ show(v);
+}
+history.replaceState({v:'list'},'',location.pathname+location.search);
+addEventListener('popstate',e=>{const v=(e.state&&e.state.v)||'list';show(v);if(v==='list')resetForm()});
+tabs.forEach(b=>b.onclick=()=>{if(b.dataset.v==='form')resetForm();go(b.dataset.v)});
+
+/* 종목 추가·고치기 */
+const f=$('f');
+const syncType=()=>{const t=$('f-type').value;
+ $('f-avg-l').textContent='평균 단가 ('+(t==='us'?'달러':'원')+')';
+ $('f-sym').placeholder={kr:'005930',us:'NVDA',crypto:'BTC'}[t];$('f-name').placeholder={kr:'삼성전자',us:'엔비디아',crypto:'비트코인'}[t]};
+$('f-type').onchange=syncType;
+function resetForm(){editId=null;f.reset();$('f-title').textContent='종목 추가';$('f-save').textContent='추가';$('f-del').hidden=true;syncType()}
+function edit(id){const h=st.holdings.find(x=>x.id===id);if(!h)return;editId=id;
+ $('f-type').value=h.type;syncType();$('f-sym').value=h.sym;$('f-name').value=h.name||'';$('f-qty').value=h.qty;$('f-avg').value=h.avg;$('f-man').value=h.man||'';
+ $('f-title').textContent=(h.name||h.sym)+' 고치기';$('f-save').textContent='저장';$('f-del').hidden=false;go('form')}
+f.onsubmit=e=>{e.preventDefault();
+ const type=$('f-type').value;let sym=$('f-sym').value.trim().toUpperCase();if(type==='crypto')sym=sym.replace(/^KRW-/,'');
+ if(!sym)return;
+ const h={id:editId||String(Date.now())+Math.random().toString(36).slice(2,6),type,sym,name:$('f-name').value.trim(),qty:Number($('f-qty').value)||0,avg:Number($('f-avg').value)||0,man:Number($('f-man').value)||''};
+ if(editId)st.holdings=st.holdings.map(x=>x.id===editId?h:x);else st.holdings.push(h);
+ save();refresh();go('list')};
+$('f-cancel').onclick=()=>go('list');
+$('f-del').onclick=()=>{const b=$('f-del');
+ if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{b.dataset.sure='';b.textContent='삭제'},3000);return}
+ b.dataset.sure='';b.textContent='삭제';st.holdings=st.holdings.filter(x=>x.id!==editId);save();refresh();go('list')};
+$('list').onclick=e=>{const r=e.target.closest('.row[data-id]');if(r)edit(r.dataset.id)};
+$('list').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('.row[data-id]');if(r)edit(r.dataset.id)}};
+
+/* 설정 */
+$('s-key').value=st.key||'';$('s-fx').value=st.fx||'';
+$('s').onsubmit=e=>{e.preventDefault();st.key=$('s-key').value.trim();st.fx=$('s-fx').value;save();refresh(true);
+ $('s-save').textContent='저장됨';setTimeout(()=>{$('s-save').textContent='저장'},1500)};
+$('b-preset').onclick=()=>{
+ const P=[['crypto','BTC','비트코인'],['us','NVDA','엔비디아'],['us','CRCL','써클'],['us','ANET','아리스타 네트웍스'],['us','QQQ','나스닥100 QQQ'],['us','SPY','S&P500 SPY'],['kr','005930','삼성전자'],['kr','000660','SK하이닉스']];
+ P.forEach(([type,sym,name])=>{if(!st.holdings.some(h=>h.type===type&&h.sym===sym))st.holdings.push({id:type+sym,type,sym,name,qty:0,avg:0,man:''})});
+ save();refresh();go('list')};
+const msg=t=>{$('io-msg').textContent=t};
+$('b-export').onclick=async()=>{
+ const text=JSON.stringify({app:'내 투자 종목',v:1,holdings:st.holdings,fx:st.fx},null,1);
+ const name='내투자종목-백업.txt';
+ try{const file=new File([text],name,{type:'text/plain'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'내 투자 종목 백업'});msg('백업을 보냈어요. Finnhub 키는 백업에 들어가지 않아요.');return}
+ }catch(e){if(e&&e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+ msg('백업 파일을 내려받았어요. Finnhub 키는 백업에 들어가지 않아요.')};
+$('b-import').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+ try{const j=JSON.parse(await file.text());if(!Array.isArray(j.holdings))throw 0;
+  st.holdings=j.holdings.filter(h=>h&&h.sym&&['kr','us','crypto'].includes(h.type)).map(h=>({id:String(h.id||Date.now()+Math.random()),type:h.type,sym:String(h.sym).toUpperCase(),name:String(h.name||''),qty:Number(h.qty)||0,avg:Number(h.avg)||0,man:Number(h.man)||''}));
+  if(j.fx!=null)st.fx=j.fx;save();rowsKey='';refresh(true);msg('백업에서 '+st.holdings.length+'개 종목을 불러왔어요.');
+ }catch(x){msg('이 파일은 읽지 못했어요. "백업 보내기"로 만든 파일인지 확인해 주세요.')}
+ e.target.value=''};
+
+/* 앱 설치 */
+let deferred=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function updInstall(){
+ const inApp=standalone();
+ $('install-card').hidden=inApp||st.hideInstall||!deferred;
+ document.querySelectorAll('[data-install]').forEach(b=>{b.hidden=!deferred});
+ $('install-help').hidden=inApp||!!deferred;$('install-done').hidden=!inApp;
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;updInstall()});
+addEventListener('appinstalled',()=>{deferred=null;updInstall()});
+document.querySelectorAll('[data-install]').forEach(b=>b.onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;updInstall()});
+$('install-close').onclick=()=>{st.hideInstall=true;save();updInstall()};
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+resetForm();updInstall();refresh();
+}
+</script>
+</body>
+</html>
